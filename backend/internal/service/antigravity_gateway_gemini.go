@@ -646,9 +646,11 @@ func normalizeGeminiTurns(body []byte) ([]byte, error) {
 			lastContent, ok := normalized[len(normalized)-1].(map[string]any)
 			if ok {
 				lastRole, _ := lastContent["role"].(string)
-				// If consecutive turns have the same role, merge their parts
-				if role == lastRole {
-					lastParts, _ := lastContent["parts"].([]any)
+				lastParts, _ := lastContent["parts"].([]any)
+				// If consecutive turns have the same role, merge their parts — except when a
+				// functionResponse user turn is followed by a separate non-functionResponse
+				// user turn (e.g. tool-result images split out for Gemini compatibility).
+				if role == lastRole && !(role == "user" && partsHaveFunctionResponse(lastParts) && !partsHaveFunctionResponse(parts)) {
 					lastContent["parts"] = append(lastParts, parts...)
 					modified = true
 					continue
@@ -694,6 +696,15 @@ func normalizeGeminiTurns(body []byte) ([]byte, error) {
 
 	payload["contents"] = normalized
 	return json.Marshal(payload)
+}
+
+func partsHaveFunctionResponse(parts []any) bool {
+	for _, p := range parts {
+		if pm, ok := p.(map[string]any); ok && pm["functionResponse"] != nil {
+			return true
+		}
+	}
+	return false
 }
 
 // sanitizeGeminiGenerationConfig removes incompatible sampling parameters for Gemini reasoning models.
