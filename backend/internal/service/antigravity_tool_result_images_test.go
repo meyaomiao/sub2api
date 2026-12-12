@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/antigravity"
@@ -97,6 +98,23 @@ func TestAntigravityResponsesParallelToolResultImagesKeepFunctionResponsesContig
 				require.Equal(t, name, calls[i].Get("functionCall.name").String())
 			}
 			parts := contents[responseTurn].Get("parts").Array()
+			if strings.HasPrefix(model, "gemini-") {
+				// Gemini rejects a turn whose parts continue past the last
+				// functionResponse ("Requests ending with a model turn are not
+				// supported."), so tool-result images move to the following user
+				// turn and each turn keeps its functionResponses contiguous.
+				require.Len(t, parts, 3)
+				require.Equal(t, "view_image", parts[0].Get("functionResponse.name").String())
+				require.Equal(t, "view_image", parts[1].Get("functionResponse.name").String())
+				require.Equal(t, "exec_command", parts[2].Get("functionResponse.name").String())
+				require.Greater(t, len(contents), responseTurn+1)
+				require.Equal(t, "user", contents[responseTurn+1].Get("role").String())
+				imageParts := contents[responseTurn+1].Get("parts").Array()
+				require.Len(t, imageParts, 2)
+				require.Equal(t, "AQID", imageParts[0].Get("inlineData.data").String())
+				require.Equal(t, "BAUG", imageParts[1].Get("inlineData.data").String())
+				return
+			}
 			require.Len(t, parts, 5)
 			require.Equal(t, "view_image", parts[0].Get("functionResponse.name").String())
 			require.Equal(t, "view_image", parts[1].Get("functionResponse.name").String())

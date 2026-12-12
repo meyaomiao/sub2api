@@ -22,6 +22,21 @@
         <span class="text-[10px] text-gray-400 dark:text-gray-500 font-sans font-normal">{{ t('admin.accounts.stats.tokens') }}</span>
         <span class="font-semibold">{{ formatTokens(props.stats.tokens) }}</span>
       </span>
+      <span
+        v-if="props.stats.upstream_errors != null"
+        data-testid="today-upstream-errors"
+        class="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-gray-100/90 px-2 py-0.5 text-gray-700 dark:bg-dark-700 dark:text-gray-200"
+      >
+        <span class="text-[10px] text-gray-400 dark:text-gray-500 font-sans font-normal">{{ t('admin.accounts.stats.upstreamErrors') }}</span>
+        <span
+          :class="[
+            'font-semibold',
+            props.stats.upstream_errors > 0
+              ? 'text-red-600 dark:text-red-400'
+              : 'text-gray-700 dark:text-gray-200'
+          ]"
+        >{{ formatNumber(props.stats.upstream_errors) }}</span>
+      </span>
     </div>
 
     <!-- No data -->
