@@ -239,6 +239,8 @@ func ProvideAccountUsageService(
 	tlsFPProfileService *TLSFingerprintProfileService,
 	openAIGatewayService *OpenAIGatewayService,
 	opsService *OpsService,
+	cfg *config.Config,
+	pluginManager *PluginManager,
 ) *AccountUsageService {
 	service := NewAccountUsageService(
 		accountRepo,
@@ -257,6 +259,10 @@ func ProvideAccountUsageService(
 	if opsService != nil {
 		service.opsMonitoring = opsService
 	}
+	if cfg != nil {
+		service.SetDisableOpenAIUsageProbe(cfg.Gateway.DisableOpenAIUsageProbe)
+	}
+	service.SetPluginManager(pluginManager)
 	return service
 }
 

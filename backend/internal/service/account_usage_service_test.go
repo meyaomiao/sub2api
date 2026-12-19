@@ -346,3 +346,55 @@ func TestBuildCodexUsageProgressFromExtra_ZerosExpiredWindow(t *testing.T) {
 		}
 	})
 }
+
+func TestGetOpenAIUsage_SkipsActiveProbeWhenDisabledOrPluginRouted(t *testing.T) {
+	t.Parallel()
+
+	acct := &Account{
+		ID:       40,
+		Platform: PlatformOpenAI,
+		Type:     AccountTypeOAuth,
+		Extra:    map[string]any{},
+	}
+
+	t.Run("global disable flag skips even forced probe", func(t *testing.T) {
+		svc := &AccountUsageService{}
+		svc.SetDisableOpenAIUsageProbe(true)
+		usage, err := svc.getOpenAIUsage(context.Background(), acct, true)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if usage.Source != "passive" || usage.ErrorCode != "" {
+			t.Fatalf("expected passive clean usage without probe error, got %+v", usage)
+		}
+		updates, err := svc.probeOpenAICodexSnapshot(context.Background(), acct)
+		if err != nil || updates != nil {
+			t.Fatalf("expected skipped probe, got updates=%v err=%v", updates, err)
+		}
+	})
+
+	t.Run("plugin-routed OAuth account skips even forced probe", func(t *testing.T) {
+		pm := &PluginManager{}
+		pm.route.Store(&pluginRoute{pluginID: 1, rolloutPercent: 100})
+		svc := &AccountUsageService{}
+		svc.SetPluginManager(pm)
+		usage, err := svc.getOpenAIUsage(context.Background(), acct, true)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if usage.Source != "passive" || usage.ErrorCode != "" {
+			t.Fatalf("expected passive clean usage without probe error, got %+v", usage)
+		}
+		apiKeyAcct := &Account{ID: 41, Platform: PlatformOpenAI, Type: AccountTypeAPIKey}
+		if svc.shouldSkipOpenAIActiveUsageProbe(apiKeyAcct) {
+			t.Fatal("expected API key account not to be skipped by OAuth plugin route")
+		}
+	})
+
+	t.Run("default does not skip OAuth account", func(t *testing.T) {
+		svc := &AccountUsageService{}
+		if svc.shouldSkipOpenAIActiveUsageProbe(acct) {
+			t.Fatal("expected default service not to skip active probe")
+		}
+	})
+}

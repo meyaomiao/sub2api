@@ -360,6 +360,34 @@ type AccountUsageService struct {
 	agentIdentityTaskMu     sync.Mutex
 	agentIdentityWS         agentIdentityWSConnectionInvalidator
 	opsMonitoring           opsMonitoringStatusReader
+	pluginManager           *PluginManager
+	disableOpenAIUsageProbe bool
+}
+
+// SetPluginManager 注入插件管理器，用于跳过已由 OpenAI OAuth 出站插件接管账号的原生额度探针。
+func (s *AccountUsageService) SetPluginManager(pluginManager *PluginManager) {
+	if s == nil {
+		return
+	}
+	s.pluginManager = pluginManager
+}
+
+// SetDisableOpenAIUsageProbe 配置是否全局禁用 OpenAI 主动额度探测（仅返回缓存快照与本地统计）。
+func (s *AccountUsageService) SetDisableOpenAIUsageProbe(disabled bool) {
+	if s == nil {
+		return
+	}
+	s.disableOpenAIUsageProbe = disabled
+}
+
+func (s *AccountUsageService) shouldSkipOpenAIActiveUsageProbe(account *Account) bool {
+	if s == nil {
+		return false
+	}
+	if s.disableOpenAIUsageProbe {
+		return true
+	}
+	return s.pluginManager != nil && account != nil && s.pluginManager.ShouldRouteOpenAIOAuth(account)
 }
 
 // NewAccountUsageService 创建AccountUsageService实例
@@ -807,7 +835,7 @@ func (s *AccountUsageService) getOpenAIUsage(ctx context.Context, account *Accou
 
 	applyExtraToUsage(usage, account.Extra, now)
 
-	if (force || shouldRefreshOpenAICodexSnapshot(account, usage, now)) && s.shouldProbeOpenAICodexSnapshot(account.ID, now, force) {
+	if !s.shouldSkipOpenAIActiveUsageProbe(account) && (force || shouldRefreshOpenAICodexSnapshot(account, usage, now)) && s.shouldProbeOpenAICodexSnapshot(account.ID, now, force) {
 		if adminaccess.RestrictedFromContext(ctx) != nil {
 			// 受限额度读取只调用额度 API，不生成 /responses 合成请求或消费重置次数。
 			if s.openAIQuotaService != nil {
@@ -936,7 +964,7 @@ func (s *AccountUsageService) shouldProbeOpenAICodexSnapshot(accountID int64, no
 }
 
 func (s *AccountUsageService) probeOpenAICodexSnapshot(ctx context.Context, account *Account) (map[string]any, error) {
-	if account == nil || !account.IsOAuth() {
+	if s.shouldSkipOpenAIActiveUsageProbe(account) || account == nil || !account.IsOAuth() {
 		return nil, nil
 	}
 	accessToken := ""

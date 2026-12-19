@@ -1113,6 +1113,10 @@ type GatewayConfig struct {
 	// 取反义命名是为了让零值安全：该开关会发布为进程级快照，未经 viper 加载而手工构造的
 	// Config（测试、工具）其零值必须落在「强制统一开启」这一侧，否则会静默丢掉这层保护。
 	DisableCodexIdentityEnforcement bool `mapstructure:"disable_codex_identity_enforcement"`
+	// DisableOpenAIUsageProbe: 禁止账号用量查询主动向 OpenAI 原生接口发送探测请求
+	// （/backend-api/codex/responses 合成请求与 /wham/usage 主动拉取），仅返回已缓存快照与本地统计。
+	// 默认关闭；当部署采用纯 BPS 等外置传输插件且不希望管理页触发原生探针时置 true。
+	DisableOpenAIUsageProbe bool `mapstructure:"disable_openai_usage_probe"`
 	// DisableCodexOriginatorNormalization: 已废弃，等价于 DisableCodexIdentityEnforcement。
 	// 保留以兼容既有配置文件；加载时会折叠进新键，不要在新代码里直接读取。
 	DisableCodexOriginatorNormalization bool `mapstructure:"disable_codex_originator_normalization"`
@@ -2583,6 +2587,7 @@ func setDefaults() {
 	viper.SetDefault("gateway.max_same_account_retries_gemini", 4)
 	viper.SetDefault("gateway.force_codex_cli", false)
 	viper.SetDefault("gateway.disable_codex_identity_enforcement", false)
+	viper.SetDefault("gateway.disable_openai_usage_probe", false)
 	viper.SetDefault("gateway.disable_codex_originator_normalization", false)
 	viper.SetDefault("gateway.codex_image_generation_bridge_enabled", false)
 	viper.SetDefault("gateway.openai_passthrough_allow_timeout_headers", false)
